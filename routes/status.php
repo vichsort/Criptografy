@@ -6,6 +6,6 @@ Route::get('/', function () {
     return response()->json([
         'name' => 'Criptografy API',
         'status' => 'healthy',
-        'version' => '1.0.0',
+        'version' => config()->string('app.version'),
     ]);
 });

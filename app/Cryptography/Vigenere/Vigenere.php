@@ -21,6 +21,9 @@ final class Vigenere implements DescribesAlgorithm, EncryptionAlgorithm
 {
     private const ALPHABET_SIZE = 26;
 
+    // Bounds the work and the size of error messages, which echo the key.
+    private const MAX_KEY_LENGTH = 256;
+
     public function encrypt(string $input, array $options = []): string
     {
         return $this->apply($input, $this->resolveKey($options), decrypt: false);
@@ -50,6 +53,12 @@ final class Vigenere implements DescribesAlgorithm, EncryptionAlgorithm
 
         if ($key === '') {
             throw VigenereException::emptyKey();
+        }
+
+        // Before the letter check: invalidKey() echoes the key in its message.
+        // In characters, as the message and the schema's maxLength say.
+        if (mb_strlen($key, 'UTF-8') > self::MAX_KEY_LENGTH) {
+            throw VigenereException::keyTooLong(self::MAX_KEY_LENGTH);
         }
 
         if (! ctype_alpha($key)) {
@@ -115,6 +124,7 @@ final class Vigenere implements DescribesAlgorithm, EncryptionAlgorithm
                         'description' => 'Keyword made only of letters (A-Z, case-insensitive), repeated along the text.',
                         // "+" already rules out the empty string.
                         'pattern' => '^[A-Za-z]+$',
+                        'maxLength' => self::MAX_KEY_LENGTH,
                     ],
                 ],
                 required: ['key'],

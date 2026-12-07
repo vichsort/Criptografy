@@ -64,6 +64,21 @@ final class Aes256GcmTest extends TestCase
         $this->aes->encrypt('x', []);
     }
 
+    public function test_key_at_the_maximum_length_is_accepted_counting_characters_not_bytes(): void
+    {
+        // 256 characters, 512 bytes in UTF-8.
+        $options = ['key' => str_repeat('é', 256)];
+
+        $this->assertSame('text', $this->aes->decrypt($this->aes->encrypt('text', $options), $options));
+    }
+
+    public function test_key_longer_than_the_maximum_throws(): void
+    {
+        $this->expectExceptionObject(Aes256GcmException::keyTooLong(256));
+
+        $this->aes->encrypt('text', ['key' => str_repeat('k', 257)]);
+    }
+
     public function test_decrypting_malformed_ciphertext_throws(): void
     {
         $this->expectException(Aes256GcmException::class);
@@ -114,5 +129,6 @@ final class Aes256GcmTest extends TestCase
         $this->assertSame('aes-256-gcm', $metadata->id);
         $this->assertSame('modern', $metadata->securityLevel);
         $this->assertTrue($metadata->requiresKey);
+        $this->assertSame(256, data_get($metadata->options, 'properties.key.maxLength'));
     }
 }

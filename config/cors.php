@@ -15,7 +15,8 @@ return [
     |
     */
 
-    'paths' => ['api/*'],
+    // "/" too: the frontend reads the API status and version from it.
+    'paths' => ['api/*', '/'],
 
     'allowed_methods' => ['*'],
 
@@ -25,9 +26,13 @@ return [
 
     'allowed_headers' => ['*'],
 
-    'exposed_headers' => [],
+    // Lets the frontend read the rate limit: the exact cooldown after a 429,
+    // and how many requests are left before it.
+    'exposed_headers' => ['Retry-After', 'X-RateLimit-Limit', 'X-RateLimit-Remaining'],
 
-    'max_age' => 0,
+    // Seconds the browser may cache a preflight, so each operation costs one
+    // request instead of two. Browsers cap it (Chromium at 2 hours).
+    'max_age' => 86400,
 
     'supports_credentials' => false,
 

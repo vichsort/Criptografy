@@ -38,6 +38,8 @@ HTTP JSON Response (or the global exception handler translating domain exception
 * **Service provider (`App\Providers\CryptographyServiceProvider`)**: the only place that knows every active algorithm and registers it in the `Registry`, following the Open/Closed principle.
 * **Global exception handling (`bootstrap/app.php`)**: domain exceptions are turned into HTTP responses automatically, so controllers never deal with status codes. Every error response under `/api/*` is JSON, even without an `Accept: application/json` header, and errors caused by client input are not written to the log.
 * **Rate limiting and proxy (`bootstrap/app.php`, `AppServiceProvider`)**: API routes are limited per IP (`API_RATE_LIMIT`, 60/min by default; above that, 429). `X-Forwarded-For` is trusted so the client's real IP is used behind the hosting platform's proxy.
+* **CORS (`config/cors.php`)**: the `/api/*` routes and `GET /` accept requests from any origin. The preflight may be cached for a day (`max_age`), so each operation costs one request instead of two, and `Retry-After`, `X-RateLimit-Limit` and `X-RateLimit-Remaining` are exposed, so a browser client can show the exact cooldown after a 429.
+* **Input size (`CryptographyOperationRequest`)**: `input` is limited to `API_MAX_INPUT_LENGTH` characters (65536 by default; counted in characters, not bytes), and `algorithm` to 64 characters (unknown ids are echoed in the 404 message). Above that, the request fails validation with 422. Since the API is public, the limit keeps a single request from making the ciphers process megabytes of text. String keys (Vigenère and AES-256-GCM) are limited to 256 characters by the algorithms themselves, which declare it as `maxLength` in their options schema.
 * **Input integrity (`bootstrap/app.php`)**: `input` and `options.*` are excluded from Laravel's automatic sanitization (`TrimStrings` and `ConvertEmptyStringsToNull`). In cryptography, whitespace and empty strings are meaningful data (e.g. the NIST hash of the empty string, or a key with spaces).
 
 ---
@@ -45,6 +47,8 @@ HTTP JSON Response (or the global exception handler translating domain exception
 ## Endpoints
 
 All requests and responses are JSON.
+
+The full contract is in **[`openapi.yaml`](openapi.yaml)** (OpenAPI 3.1): schemas for every request and response, the options of each algorithm, and examples of successes and errors. It can be opened in Swagger UI, Redoc, Postman or Insomnia, or used to generate a client. `tests/Contract/OpenApiSpecTest.php` keeps it in step with the code: it checks that the spec documents exactly the application's routes, algorithms, options schemas and input limit, and it sends every request example to the API and checks that the response matches the documented one. Every response example must be compared with a real response that way (a request example with the same name, `x-status` giving the expected status), or say in `x-unchecked` why it cannot be (e.g. random AES output).
 
 | Method | Path | Body | Success |
 |---|---|---|---|
@@ -63,7 +67,8 @@ Errors always come as `{ "message": "..." }` (plus `errors` for request validati
 |---|---|
 | `404` | unknown algorithm (`AlgorithmNotFoundException`) or route |
 | `405` | wrong HTTP method |
-| `422` | request validation failure; invalid options or key (`InvalidAlgorithmOptionsException` subclasses); operation the algorithm does not support (`UnsupportedOperationException`); result that is not valid UTF-8 text and cannot be carried in JSON (`NonTextResultException`) |
+| `422` | request validation failure (including `input` longer than `API_MAX_INPUT_LENGTH`); invalid options or key (`InvalidAlgorithmOptionsException` subclasses); operation the algorithm does not support (`UnsupportedOperationException`); result that is not valid UTF-8 text and cannot be carried in JSON (`NonTextResultException`) |
+| `413` | request body larger than PHP's `post_max_size` |
 | `429` | rate limit exceeded |
 
 ---
@@ -109,12 +114,13 @@ Each algorithm declares in `describe()` the **JSON Schema** of the options it ac
 
 ### Classical ciphers
 * **Caesar (`caesar`)**: substitution cipher with a modular shift (`C = (P + shift) mod 26`). Only ASCII letters (`A-Z`, `a-z`) are rotated; accented characters, digits, symbols and multibyte UTF-8 characters are preserved unchanged.
-* **Vigenère (`vigenere`)**: polyalphabetic cipher based on a modular sum with a repeating key (`C = (P + K) mod 26`). Non-alphabetic and accented characters are preserved and **do not advance the key position**, keeping the shift in sync letter by letter.
+* **Vigenère (`vigenere`)**: polyalphabetic cipher based on a modular sum with a repeating key (`C = (P + K) mod 26`). Non-alphabetic and accented characters are preserved and **do not advance the key position**, keeping the shift in sync letter by letter. The key has 1 to 256 letters.
 * **Hill (`hill`)**: polygraphic cipher based on matrix algebra (`C = K × P mod 26`).
   * *Limitation*: it works strictly on fixed blocks of uppercase ASCII letters. Accented characters, spaces and punctuation are dropped. If the text length is not a multiple of the matrix size, the last block is padded with `X`. The key matrix's determinant must be coprime with 26 (`gcd(det, 26) = 1`).
 
 ### Modern encryption
 * **AES-256-GCM (`aes-256-gcm`)**: modern authenticated encryption delegated to PHP's native OpenSSL extension (`openssl_encrypt`/`openssl_decrypt`).
+  * The key is any string of 1 to 256 characters.
   * Generates a random 12-byte cryptographic nonce on every call.
   * Produces a 16-byte GCM authentication tag for integrity checking.
   * The output packs `base64(nonce . tag . ciphertext)`.
@@ -140,7 +146,8 @@ To add an algorithm without changing existing code (Open/Closed):
    $registry->register($app->make(NewAlgorithm::class));
    ```
 4. **Add unit tests**: create the suite in `tests/Unit/Cryptography/{AlgorithmName}/`, covering reversibility, invalid input, empty strings and metadata.
-5. **Contract tests**: `tests/Contract/AlgorithmContractTest.php` automatically checks every registered algorithm (metadata consistent with the implemented contract, reversibility, hash determinism, option errors). Encryption algorithms only need an entry in `ENCRYPTION_FIXTURES` with valid options (`options`) and options that must be rejected (`invalid`); the suite checks that the JSON Schema agrees with the algorithm in both cases.
+5. **Contract tests**: `tests/Contract/AlgorithmContractTest.php` automatically checks every registered algorithm (metadata consistent with the implemented contract, reversibility, hash determinism, option errors). Encryption algorithms only need an entry in `encryptionFixtures()` (in that test) with valid options (`options`) and options that must be rejected (`invalid`); the suite checks that the JSON Schema agrees with the algorithm in both cases.
+6. **Update `openapi.yaml`**: add the id to `AlgorithmId` and, for an encryption algorithm, its options schema (a copy of what `describe()` returns) to `components.schemas` and to `OPTIONS_SCHEMAS` in `tests/Contract/OpenApiSpecTest.php`. That test fails until the spec matches the code.
 
 ---
 
@@ -196,6 +203,11 @@ PHPStan runs at level max over the whole codebase, tests included, with no basel
   * `tests`: the PHPUnit suites with a coverage report (pcov), uploaded as an artifact, and the 100% line coverage minimum;
   * `mutation`: Infection, with the 95% minimum MSI;
   * `docker`: builds the production image, starts it with an injected `PORT` and smoke-tests the running API.
+* **Dependabot** (`.github/dependabot.yml`) checks Composer packages and GitHub Actions every Monday and opens pull requests against `develop`. Minor and patch updates come grouped in one PR per ecosystem; major updates come in separate PRs. They go through the same CI as any other change. Dependabot *security* updates are also enabled; those PRs always target the default branch (`master`), so review them like any other PR, or close them once the same fix arrives through `develop`.
+
+### Releasing a new version
+
+The API version (`GET /` reports it) lives in `config/app.php` (`'version'`), in semantic versioning (`MAJOR.MINOR.PATCH`). It belongs to the code, not to the deployment, so no environment variable overrides it. To release, bump it there and in `openapi.yaml` (`info.version` and the `default` example of `GET /`). `OpenApiSpecTest` fails while the three differ.
 
 ---
 

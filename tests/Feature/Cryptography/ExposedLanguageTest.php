@@ -56,6 +56,14 @@ final class ExposedLanguageTest extends TestCase
             '/api/encrypt', ['algorithm' => 'aes-256-gcm', 'input' => 'a'],
             'The "key" option is required for the AES-256-GCM algorithm.',
         ];
+        yield 'vigenere key too long' => [
+            '/api/encrypt', ['algorithm' => 'vigenere', 'input' => 'a', 'options' => ['key' => str_repeat('A', 257)]],
+            'The Vigenère key must be at most 256 characters long.',
+        ];
+        yield 'aes key too long' => [
+            '/api/encrypt', ['algorithm' => 'aes-256-gcm', 'input' => 'a', 'options' => ['key' => str_repeat('k', 257)]],
+            'The AES-256-GCM key must be at most 256 characters long.',
+        ];
         yield 'aes decryption failed' => [
             '/api/decrypt', ['algorithm' => 'aes-256-gcm', 'input' => base64_encode(str_repeat('x', 40)), 'options' => ['key' => 'k']],
             'Decryption failed: wrong key or corrupted/tampered data (the GCM authentication tag does not match).',

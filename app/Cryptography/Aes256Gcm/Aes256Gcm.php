@@ -38,6 +38,9 @@ final class Aes256Gcm implements DescribesAlgorithm, EncryptionAlgorithm
 
     private const TAG_LENGTH = 16; // 128 bits
 
+    // In characters (Unicode code points), as JSON Schema's maxLength counts.
+    private const MAX_KEY_LENGTH = 256;
+
     public function encrypt(string $input, array $options = []): string
     {
         $key = $this->resolveKey($options);
@@ -113,6 +116,10 @@ final class Aes256Gcm implements DescribesAlgorithm, EncryptionAlgorithm
             throw Aes256GcmException::emptyKey();
         }
 
+        if (mb_strlen($key, 'UTF-8') > self::MAX_KEY_LENGTH) {
+            throw Aes256GcmException::keyTooLong(self::MAX_KEY_LENGTH);
+        }
+
         // Derives 32 bytes (256 bits) from a string of any length. See the
         // security note in the class docblock.
         return hash('sha256', $key, binary: true);
@@ -137,6 +144,7 @@ final class Aes256Gcm implements DescribesAlgorithm, EncryptionAlgorithm
                         'title' => 'Key',
                         'description' => 'Any non-empty string. It is turned into a 256-bit key with SHA-256, a deliberate simplification: real systems should use a proper KDF.',
                         'minLength' => 1,
+                        'maxLength' => self::MAX_KEY_LENGTH,
                     ],
                 ],
                 required: ['key'],

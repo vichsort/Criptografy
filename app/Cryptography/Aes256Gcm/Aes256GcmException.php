@@ -16,6 +16,11 @@ final class Aes256GcmException extends InvalidAlgorithmOptionsException
         return new self('The AES-256-GCM key must not be empty.');
     }
 
+    public static function keyTooLong(int $maxLength): self
+    {
+        return new self(sprintf('The AES-256-GCM key must be at most %d characters long.', $maxLength));
+    }
+
     public static function invalidCiphertextFormat(): self
     {
         return new self(
