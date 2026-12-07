@@ -24,6 +24,19 @@ final class ApiErrorResponseTest extends TestCase
         $response->assertJsonValidationErrors('input');
     }
 
+    public function test_body_larger_than_post_max_size_returns_json_413(): void
+    {
+        // ValidatePostSize compares the declared Content-Length with
+        // post_max_size before the body is read.
+        $response = $this->call('POST', '/api/hash', server: [
+            'CONTENT_LENGTH' => (string) (PHP_INT_MAX >> 1),
+            'CONTENT_TYPE' => 'application/json',
+        ], content: '{}');
+
+        $response->assertStatus(413);
+        $response->assertJsonStructure(['message']);
+    }
+
     public function test_unknown_api_route_returns_json_404_without_accept_header(): void
     {
         $response = $this->fetchLike('GET', '/api/does-not-exist');

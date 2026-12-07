@@ -6,7 +6,8 @@ info:
   summary: Experiment with classical ciphers, modern authenticated encryption, hash functions and encodings.
   description: |
     Stateless REST API for learning cryptographic concepts. Every request and
-    response body is JSON, and CORS is open to any origin.
+    response body is JSON, and the `/api/*` routes accept cross-origin
+    requests from any origin (CORS).
 
     **Algorithms.** `GET /api/algorithms` lists the available algorithms with
     the operations each one supports and the JSON Schema of the options it
@@ -14,11 +15,14 @@ info:
 
     **Limits.** Requests are limited per client IP (60 per minute by default);
     above that the API answers `429`. `input` accepts at most 65536 characters
-    by default, and string keys at most 256 characters.
+    by default, `algorithm` at most 64, and string keys at most 256. Bodies
+    larger than the server's `post_max_size` get `413`.
 
-    **Errors.** Every error body has a `message`. Request validation failures
-    (`422`) also carry `errors`, keyed by field. Calling an endpoint with the
-    wrong HTTP method returns `405`.
+    **Errors.** Every error body under `/api/*` is JSON with a `message`.
+    Request validation failures (`422`) also carry `errors`, keyed by field.
+    Calling an endpoint with the wrong HTTP method returns `405`. Outside
+    `/api/*` (`GET /`), errors are JSON only when the request accepts JSON
+    (`Accept: application/json`).
 
     This spec is checked against the application by
     `tests/Contract/OpenApiSpecTest.php`: every request example below is sent
@@ -59,14 +63,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/AlgorithmList'
               examples:
-                excerpt:
-                  summary: One item of the list
+                default:
+                  summary: Every algorithm, as the API lists them today
                   value:
                     data:
-                      - id: caesar
+                      -
+                        id: caesar
                         name: Caesar
                         category: encryption
-                        description: Substitution cipher that shifts the alphabet by a fixed amount, based on modular arithmetic (C = (P + shift) mod 26).
+                        description: 'Substitution cipher that shifts the alphabet by a fixed amount, based on modular arithmetic (C = (P + shift) mod 26).'
                         supportsEncryption: true
                         supportsDecryption: true
                         supportsHashing: false
@@ -78,8 +83,141 @@ paths:
                             shift:
                               type: integer
                               title: Shift
-                              description: Number of positions each letter is shifted. Any integer is accepted; only its value mod 26 matters.
-                          required: [shift]
+                              description: 'Number of positions each letter is shifted. Any integer is accepted; only its value mod 26 matters.'
+                          required:
+                            - shift
+                          additionalProperties: false
+                      -
+                        id: vigenere
+                        name: Vigenère
+                        category: encryption
+                        description: 'Polyalphabetic cipher: modular sum of the text and a repeating key (C = (P + K) mod 26).'
+                        supportsEncryption: true
+                        supportsDecryption: true
+                        supportsHashing: false
+                        requiresKey: true
+                        securityLevel: educational
+                        options:
+                          type: object
+                          properties:
+                            key:
+                              type: string
+                              title: Key
+                              description: 'Keyword made only of letters (A-Z, case-insensitive), repeated along the text.'
+                              pattern: '^[A-Za-z]+$'
+                              maxLength: 256
+                          required:
+                            - key
+                          additionalProperties: false
+                      -
+                        id: hill
+                        name: Hill
+                        category: encryption
+                        description: 'Polygraphic cipher based on linear algebra: each block of letters is transformed by a key matrix in modular arithmetic (C = K x P mod 26). Operates only on letters (A-Z), normalized to uppercase.'
+                        supportsEncryption: true
+                        supportsDecryption: true
+                        supportsHashing: false
+                        requiresKey: true
+                        securityLevel: educational
+                        options:
+                          type: object
+                          properties:
+                            key:
+                              type: array
+                              title: 'Key matrix'
+                              description: 'Square matrix of integers, from 2x2 to 6x6, whose determinant is coprime with 26 (e.g. [[3, 3], [2, 5]]).'
+                              minItems: 2
+                              maxItems: 6
+                              items:
+                                type: array
+                                minItems: 2
+                                maxItems: 6
+                                items:
+                                  type: integer
+                          required:
+                            - key
+                          additionalProperties: false
+                      -
+                        id: aes-256-gcm
+                        name: AES-256-GCM
+                        category: encryption
+                        description: 'Modern authenticated encryption using the OpenSSL primitive (not reimplemented by hand). Combines confidentiality (AES-256) and integrity (GCM tag) in a single operation.'
+                        supportsEncryption: true
+                        supportsDecryption: true
+                        supportsHashing: false
+                        requiresKey: true
+                        securityLevel: modern
+                        options:
+                          type: object
+                          properties:
+                            key:
+                              type: string
+                              title: Key
+                              description: 'Any non-empty string. It is turned into a 256-bit key with SHA-256, a deliberate simplification: real systems should use a proper KDF.'
+                              minLength: 1
+                              maxLength: 256
+                          required:
+                            - key
+                          additionalProperties: false
+                      -
+                        id: sha-256
+                        name: SHA-256
+                        category: hashing
+                        description: 'One-way cryptographic hash function (256 bits), using the native and trusted PHP implementation.'
+                        supportsEncryption: false
+                        supportsDecryption: false
+                        supportsHashing: true
+                        requiresKey: false
+                        securityLevel: modern
+                        options:
+                          type: object
+                          properties: {  }
+                          required: []
+                          additionalProperties: false
+                      -
+                        id: sha-512
+                        name: SHA-512
+                        category: hashing
+                        description: 'One-way cryptographic hash function (512 bits), using the native and trusted PHP implementation.'
+                        supportsEncryption: false
+                        supportsDecryption: false
+                        supportsHashing: true
+                        requiresKey: false
+                        securityLevel: modern
+                        options:
+                          type: object
+                          properties: {  }
+                          required: []
+                          additionalProperties: false
+                      -
+                        id: base64
+                        name: Base64
+                        category: encoding
+                        description: 'Reversible transformation from binary data to ASCII text. It is not a security mechanism.'
+                        supportsEncryption: false
+                        supportsDecryption: false
+                        supportsHashing: false
+                        requiresKey: false
+                        securityLevel: not-applicable
+                        options:
+                          type: object
+                          properties: {  }
+                          required: []
+                          additionalProperties: false
+                      -
+                        id: hex
+                        name: Hexadecimal
+                        category: encoding
+                        description: 'Reversible transformation from binary data to base-16 text. It is not a security mechanism.'
+                        supportsEncryption: false
+                        supportsDecryption: false
+                        supportsHashing: false
+                        requiresKey: false
+                        securityLevel: not-applicable
+                        options:
+                          type: object
+                          properties: {  }
+                          required: []
                           additionalProperties: false
         '429':
           $ref: '#/components/responses/TooManyRequests'
@@ -152,6 +290,7 @@ paths:
                   value: { result: FRFMKCFRJGBF }
                 aesCiphertext:
                   summary: One possible AES-256-GCM output (it changes on every call)
+                  x-unchecked: AES-256-GCM output is random (a new nonce on every call), so it cannot equal a real response.
                   value: { result: ebJUC0dEkFHgxk3Q0fThIdZiSa+ngx3ShOvhq46MZiwF }
         '404':
           $ref: '#/components/responses/AlgorithmNotFound'
@@ -175,6 +314,8 @@ paths:
                   value: { message: 'The Vigenère key must contain only letters (A-Z). Received: "abc1"' }
                 nonInvertibleMatrix:
                   value: { message: 'The key matrix is not invertible modulo 26: det(K) = 18 and gcd(18, 26) != 1. Choose a matrix whose determinant is coprime with 26.' }
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
@@ -230,6 +371,8 @@ paths:
               examples:
                 wrongKey:
                   value: { message: 'Decryption failed: wrong key or corrupted/tampered data (the GCM authentication tag does not match).' }
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
@@ -255,6 +398,10 @@ paths:
               emptyString:
                 summary: Hash of the empty string
                 value: { algorithm: sha-256, input: '' }
+              unsupportedOperation:
+                summary: Algorithm that cannot hash
+                x-status: 422
+                value: { algorithm: caesar, input: Hello }
       responses:
         '200':
           description: The digest, as lowercase hexadecimal.
@@ -273,6 +420,8 @@ paths:
           $ref: '#/components/responses/AlgorithmNotFound'
         '422':
           $ref: '#/components/responses/InvalidRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
@@ -311,6 +460,8 @@ paths:
           $ref: '#/components/responses/AlgorithmNotFound'
         '422':
           $ref: '#/components/responses/InvalidRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
@@ -369,6 +520,8 @@ paths:
                   value: { message: The input is not a valid Base64 string. }
                 binaryResult:
                   value: { message: The operation result is not valid UTF-8 text (it contains binary bytes) and cannot be represented in the JSON response. }
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
@@ -388,7 +541,18 @@ paths:
                 default:
                   value: { name: Criptografy API, status: healthy, version: 1.0.0 }
         '429':
-          $ref: '#/components/responses/TooManyRequests'
+          description: 'Rate limit exceeded for the client IP. The body is JSON only when the request sends `Accept: application/json`; otherwise it is an HTML page.'
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/Retry-After'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/X-RateLimit-Limit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/X-RateLimit-Remaining'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
   /up:
     get:
@@ -592,6 +756,7 @@ components:
             $ref: '#/components/schemas/Error'
           examples:
             inputTooLong:
+              x-unchecked: It would need a request example longer than the 65536-character limit.
               value:
                 message: The input field must not be greater than 65536 characters.
                 errors:
@@ -599,25 +764,41 @@ components:
             unsupportedOperation:
               value: { message: 'Algorithm "caesar" does not support the "hash" operation.' }
 
+    PayloadTooLarge:
+      description: The request body is larger than the server's `post_max_size`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
     TooManyRequests:
       description: Rate limit exceeded for the client IP.
       headers:
         Retry-After:
-          description: Seconds until requests are accepted again.
-          schema:
-            type: integer
+          $ref: '#/components/headers/Retry-After'
         X-RateLimit-Limit:
-          description: Requests allowed per minute.
-          schema:
-            type: integer
+          $ref: '#/components/headers/X-RateLimit-Limit'
         X-RateLimit-Remaining:
-          description: Requests left in the current minute.
-          schema:
-            type: integer
+          $ref: '#/components/headers/X-RateLimit-Remaining'
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
           examples:
             tooManyAttempts:
+              x-unchecked: The examples run without the rate limiter; RateLimitTest covers the 429.
               value: { message: Too Many Attempts. }
+
+  headers:
+    Retry-After:
+      description: Seconds until requests are accepted again.
+      schema:
+        type: integer
+    X-RateLimit-Limit:
+      description: Requests allowed per minute.
+      schema:
+        type: integer
+    X-RateLimit-Remaining:
+      description: Requests left in the current minute.
+      schema:
+        type: integer

@@ -56,7 +56,8 @@ final class Vigenere implements DescribesAlgorithm, EncryptionAlgorithm
         }
 
         // Before the letter check: invalidKey() echoes the key in its message.
-        if (strlen($key) > self::MAX_KEY_LENGTH) {
+        // In characters, as the message and the schema's maxLength say.
+        if (mb_strlen($key, 'UTF-8') > self::MAX_KEY_LENGTH) {
             throw VigenereException::keyTooLong(self::MAX_KEY_LENGTH);
         }
 

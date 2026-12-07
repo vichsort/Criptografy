@@ -104,6 +104,17 @@ final class VigenereTest extends TestCase
         $this->vigenere->encrypt('abc', ['key' => str_repeat('A', 257)]);
     }
 
+    public function test_key_length_is_measured_in_characters_not_bytes(): void
+    {
+        // 130 characters (260 bytes): within the length limit, so the error is
+        // about the letters, not the length.
+        $key = str_repeat('é', 130);
+
+        $this->expectExceptionObject(VigenereException::invalidKey($key));
+
+        $this->vigenere->encrypt('abc', ['key' => $key]);
+    }
+
     public function test_empty_input_returns_empty_string(): void
     {
         $this->assertSame('', $this->vigenere->encrypt('', ['key' => 'SECRET']));

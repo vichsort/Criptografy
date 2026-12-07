@@ -6,6 +6,9 @@ use Illuminate\Foundation\Http\FormRequest;
 
 final class CryptographyOperationRequest extends FormRequest
 {
+    /** Algorithm ids are short (the longest is "aes-256-gcm"). */
+    private const MAX_ALGORITHM_LENGTH = 64;
+
     public function authorize(): bool
     {
         return true;
@@ -17,10 +20,13 @@ final class CryptographyOperationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'algorithm' => ['required', 'string'],
-            // Counted in characters, as "string" comes first. The API is
-            // public: without a limit, only post_max_size would bound it.
-            'input' => ['present', 'string', 'max:'.config()->integer('app.api_max_input_length')],
+            // Unknown ids are echoed in the 404 message, so they are bounded
+            // too. "bail": a non-string only gets the type error.
+            'algorithm' => ['bail', 'required', 'string', 'max:'.self::MAX_ALGORITHM_LENGTH],
+            // "max" counts characters (not bytes) because no numeric rule is
+            // present. The API is public: without a limit, only post_max_size
+            // would bound it.
+            'input' => ['bail', 'present', 'string', 'max:'.config()->integer('app.api_max_input_length')],
             'options' => ['array'],
         ];
     }

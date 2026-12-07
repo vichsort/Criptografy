@@ -5,6 +5,7 @@ namespace Tests\Contract;
 use App\Cryptography\Contracts\DescribesAlgorithm;
 use App\Cryptography\Contracts\EncryptionAlgorithm;
 use App\Cryptography\Registry;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Route;
 use Opis\JsonSchema\Errors\ErrorFormatter;
 use Opis\JsonSchema\Validator;
@@ -22,7 +23,10 @@ use Tests\TestCase;
  *   status the example declares (x-status, 200 by default) and match the
  *   documented schema. When a response example has the same name as the
  *   request example ("default" for operations without a body), the response
- *   body must be exactly that example.
+ *   body must be exactly that example;
+ * - every response example is checked that way at least once, or says why it
+ *   cannot be in "x-unchecked" (e.g. random output). An unpaired example would
+ *   otherwise drift silently.
  */
 final class OpenApiSpecTest extends TestCase
 {
@@ -104,7 +108,7 @@ final class OpenApiSpecTest extends TestCase
 
             $this->assertArrayHasKey($id, self::OPTIONS_SCHEMAS, "Add \"{$id}\" to OPTIONS_SCHEMAS and its options schema to the spec.");
 
-            $declared = json_decode((string) json_encode($algorithm->describe()->options));
+            $declared = json_decode(json_encode($algorithm->describe()->options, JSON_THROW_ON_ERROR));
 
             $this->assertEquals($declared, $this->schema(self::OPTIONS_SCHEMAS[$id]), "Options schema of \"{$id}\" differs from describe().");
             $checked++;
@@ -144,7 +148,7 @@ final class OpenApiSpecTest extends TestCase
                 }
             }
 
-            foreach ($this->responses($operation, $context) as $status => $response) {
+            foreach ($this->responses($operation, $context) as $status => [$response]) {
                 $content = $this->jsonContent($response, "{$context} {$status}");
 
                 foreach ($this->examples($content, "{$context} {$status}") as $name => $example) {
@@ -159,7 +163,12 @@ final class OpenApiSpecTest extends TestCase
 
     public function test_the_api_answers_every_request_example_as_documented(): void
     {
+        // Rate limiting is covered by RateLimitTest; here it would only make
+        // the result depend on how many examples the spec has.
+        $this->withoutMiddleware(ThrottleRequests::class);
+
         $sent = 0;
+        $compared = [];
 
         foreach ($this->operations() as [$method, $path, $operation]) {
             $request = $this->requestContent($operation, "{$method} {$path}");
@@ -172,26 +181,30 @@ final class OpenApiSpecTest extends TestCase
 
             foreach ($examples as $name => $example) {
                 $context = "{$method} {$path} example \"{$name}\"";
-                $body = json_decode((string) json_encode($this->field($example, 'value')), true);
+                $body = json_decode(json_encode($this->field($example, 'value'), JSON_THROW_ON_ERROR), true);
                 $this->assertIsArray($body, "{$context}: the request body must be a JSON object");
                 $status = $this->expectedStatus($example);
 
                 $response = $this->json(strtoupper($method), $path, $body);
 
-                $this->assertSame($status, $response->getStatusCode(), "{$context}: {$response->getContent()}");
+                $raw = $response->getContent();
+                $this->assertIsString($raw);
+                $this->assertSame($status, $response->getStatusCode(), "{$context}: {$raw}");
 
-                $responses = $this->responses($operation, $context);
+                $responses = $this->responses($operation, "{$method} {$path}");
                 $this->assertArrayHasKey($status, $responses, "{$context}: status {$status} is not documented");
-                $content = $this->jsonContent($responses[$status], $context);
+                [$documentedResponse, $origin] = $responses[$status];
+                $content = $this->jsonContent($documentedResponse, $context);
 
                 if ($content !== null) {
-                    $actual = json_decode((string) $response->getContent());
+                    $actual = json_decode($raw);
                     $this->assertMatchesSchema($actual, $this->contentSchema($content, $context), $context);
 
                     $documented = $this->examples($content, $context)[$name] ?? null;
 
                     if ($documented !== null) {
                         $this->assertEquals($this->field($documented, 'value'), $actual, "{$context}: the body differs from the response example");
+                        $compared["{$origin} example \"{$name}\""] = true;
                     }
                 }
 
@@ -200,6 +213,20 @@ final class OpenApiSpecTest extends TestCase
         }
 
         $this->assertGreaterThan(0, $sent);
+
+        foreach ($this->operations() as [$method, $path, $operation]) {
+            foreach ($this->responses($operation, "{$method} {$path}") as [$response, $origin]) {
+                foreach ($this->examples($this->jsonContent($response, $origin), $origin) as $name => $example) {
+                    $key = "{$origin} example \"{$name}\"";
+                    $reason = $this->field($example, 'x-unchecked');
+
+                    $this->assertTrue(
+                        isset($compared[$key]) || (is_string($reason) && $reason !== ''),
+                        "{$key} is never compared with a real response: give a request example the same name, or say why in x-unchecked.",
+                    );
+                }
+            }
+        }
     }
 
     /**
@@ -233,6 +260,7 @@ final class OpenApiSpecTest extends TestCase
         $operations = [];
 
         foreach ($this->properties($this->field($this->spec(), 'paths'), 'paths') as $path => $item) {
+            $this->assertIsString($path);
             $item = $this->object($item, "paths.{$path}");
 
             foreach (self::HTTP_METHODS as $method) {
@@ -270,14 +298,19 @@ final class OpenApiSpecTest extends TestCase
     }
 
     /**
-     * @return array<int, stdClass> response objects by status, with "$ref"s resolved.
+     * @return array<int, array{stdClass, string}> by status: the response object, with "$ref"s
+     *                                             resolved, and where it is defined (its "$ref", or the operation).
      */
     private function responses(stdClass $operation, string $context): array
     {
         $responses = [];
 
         foreach ($this->properties($this->field($operation, 'responses'), "{$context} responses") as $status => $response) {
-            $responses[(int) $status] = $this->resolve($this->object($response, "{$context} {$status}"));
+            $this->assertIsInt($status, "{$context}: response key \"{$status}\" must be an HTTP status code");
+            $response = $this->object($response, "{$context} {$status}");
+            $reference = $this->field($response, '$ref');
+
+            $responses[$status] = [$this->resolve($response), is_string($reference) ? $reference : "{$context} {$status}"];
         }
 
         return $responses;
@@ -315,7 +348,7 @@ final class OpenApiSpecTest extends TestCase
 
         if ($content !== null) {
             foreach ($this->properties($this->field($content, 'examples') ?? new stdClass, "{$context} examples") as $name => $example) {
-                $examples[$name] = $this->object($example, "{$context} example \"{$name}\"");
+                $examples["{$name}"] = $this->object($example, "{$context} example \"{$name}\"");
             }
         }
 
@@ -331,40 +364,37 @@ final class OpenApiSpecTest extends TestCase
     }
 
     /**
-     * Follows a "$ref" to #/components/... (used for shared responses).
+     * Follows "$ref"s to #/... (used for shared responses), including chains.
      */
     private function resolve(stdClass $object): stdClass
     {
-        $reference = $this->field($object, '$ref');
+        $seen = [];
 
-        if ($reference === null) {
-            return $object;
+        while (($reference = $this->field($object, '$ref')) !== null) {
+            $this->assertIsString($reference);
+            $this->assertStringStartsWith('#/', $reference);
+            $this->assertArrayNotHasKey($reference, $seen, "Circular \$ref: {$reference}");
+            $seen[$reference] = true;
+
+            $object = $this->spec();
+
+            foreach (explode('/', substr($reference, 2)) as $segment) {
+                // JSON Pointer escapes (RFC 6901): ~1 is "/", ~0 is "~".
+                $segment = str_replace(['~1', '~0'], ['/', '~'], $segment);
+                $object = $this->object($this->field($object, $segment), $reference);
+            }
         }
 
-        $this->assertIsString($reference);
-        $this->assertStringStartsWith('#/', $reference);
-
-        $target = $this->spec();
-
-        foreach (explode('/', substr($reference, 2)) as $segment) {
-            $target = $this->object($this->field($target, $segment), $reference);
-        }
-
-        return $target;
+        return $object;
     }
 
     /**
-     * @return array<string, mixed> the object's properties.
+     * @return array<int|string, mixed> the object's properties (numeric names, such as
+     *                                  status codes, become int keys).
      */
     private function properties(mixed $node, string $context): array
     {
-        $properties = [];
-
-        foreach (get_object_vars($this->object($node, $context)) as $name => $value) {
-            $properties[(string) $name] = $value;
-        }
-
-        return $properties;
+        return get_object_vars($this->object($node, $context));
     }
 
     private function field(stdClass $node, string $property): mixed

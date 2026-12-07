@@ -33,5 +33,11 @@
         <env name="APP_DEBUG" value="true"/>
         <env name="CACHE_STORE" value="array"/>
         <env name="SESSION_DRIVER" value="array"/>
+        <!-- Forced, in $_ENV and $_SERVER (which Laravel reads first): a shell or
+             .env value must not change what the tests expect. -->
+        <env name="API_RATE_LIMIT" value="60" force="true"/>
+        <env name="API_MAX_INPUT_LENGTH" value="65536" force="true"/>
+        <server name="API_RATE_LIMIT" value="60" force="true"/>
+        <server name="API_MAX_INPUT_LENGTH" value="65536" force="true"/>
     </php>
 </phpunit>
