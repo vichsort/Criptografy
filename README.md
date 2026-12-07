@@ -47,6 +47,8 @@ HTTP JSON Response (or the global exception handler translating domain exception
 
 All requests and responses are JSON.
 
+The full contract is in **[`openapi.yaml`](openapi.yaml)** (OpenAPI 3.1): schemas for every request and response, the options of each algorithm, and examples of successes and errors. It can be opened in Swagger UI, Redoc, Postman or Insomnia, or used to generate a client. `tests/Contract/OpenApiSpecTest.php` keeps it in step with the code: it checks that the spec documents exactly the application's routes, algorithms, options schemas and input limit, and it sends every request example to the API and checks that the response matches the documented one.
+
 | Method | Path | Body | Success |
 |---|---|---|---|
 | `GET` | `/api/algorithms` | none | `{ "data": [metadata, ...] }` |
@@ -143,6 +145,7 @@ To add an algorithm without changing existing code (Open/Closed):
    ```
 4. **Add unit tests**: create the suite in `tests/Unit/Cryptography/{AlgorithmName}/`, covering reversibility, invalid input, empty strings and metadata.
 5. **Contract tests**: `tests/Contract/AlgorithmContractTest.php` automatically checks every registered algorithm (metadata consistent with the implemented contract, reversibility, hash determinism, option errors). Encryption algorithms only need an entry in `encryptionFixtures()` (in that test) with valid options (`options`) and options that must be rejected (`invalid`); the suite checks that the JSON Schema agrees with the algorithm in both cases.
+6. **Update `openapi.yaml`**: add the id to `AlgorithmId` and, for an encryption algorithm, its options schema (a copy of what `describe()` returns) to `components.schemas` and to `OPTIONS_SCHEMAS` in `tests/Contract/OpenApiSpecTest.php`. That test fails until the spec matches the code.
 
 ---
 
