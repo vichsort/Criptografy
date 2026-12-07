@@ -6,8 +6,10 @@ info:
   summary: Experiment with classical ciphers, modern authenticated encryption, hash functions and encodings.
   description: |
     Stateless REST API for learning cryptographic concepts. Every request and
-    response body is JSON, and the `/api/*` routes accept cross-origin
-    requests from any origin (CORS).
+    response body is JSON. The `/api/*` routes and `GET /` accept cross-origin
+    requests from any origin (CORS); browsers may cache the preflight for up
+    to a day, and the rate-limit headers (`Retry-After`, `X-RateLimit-Limit`,
+    `X-RateLimit-Remaining`) are readable by browser clients.
 
     **Algorithms.** `GET /api/algorithms` lists the available algorithms with
     the operations each one supports and the JSON Schema of the options it
