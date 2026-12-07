@@ -59,7 +59,7 @@ jobs:
         run: php scripts/check-coverage.php coverage.xml 100
 
       - name: Upload coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage
           path: coverage.xml
