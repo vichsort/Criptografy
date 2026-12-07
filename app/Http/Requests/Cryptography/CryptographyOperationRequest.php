@@ -18,7 +18,9 @@ final class CryptographyOperationRequest extends FormRequest
     {
         return [
             'algorithm' => ['required', 'string'],
-            'input' => ['present', 'string'],
+            // Counted in characters, as "string" comes first. The API is
+            // public: without a limit, only post_max_size would bound it.
+            'input' => ['present', 'string', 'max:'.config()->integer('app.api_max_input_length')],
             'options' => ['array'],
         ];
     }

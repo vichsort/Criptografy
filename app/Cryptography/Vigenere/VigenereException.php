@@ -16,6 +16,11 @@ final class VigenereException extends InvalidAlgorithmOptionsException
         return new self('The Vigenère key must not be empty.');
     }
 
+    public static function keyTooLong(int $maxLength): self
+    {
+        return new self(sprintf('The Vigenère key must be at most %d characters long.', $maxLength));
+    }
+
     public static function invalidKey(mixed $key): self
     {
         $value = is_scalar($key) ? (string) $key : get_debug_type($key);

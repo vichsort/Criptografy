@@ -38,6 +38,7 @@ HTTP JSON Response (or the global exception handler translating domain exception
 * **Service provider (`App\Providers\CryptographyServiceProvider`)**: the only place that knows every active algorithm and registers it in the `Registry`, following the Open/Closed principle.
 * **Global exception handling (`bootstrap/app.php`)**: domain exceptions are turned into HTTP responses automatically, so controllers never deal with status codes. Every error response under `/api/*` is JSON, even without an `Accept: application/json` header, and errors caused by client input are not written to the log.
 * **Rate limiting and proxy (`bootstrap/app.php`, `AppServiceProvider`)**: API routes are limited per IP (`API_RATE_LIMIT`, 60/min by default; above that, 429). `X-Forwarded-For` is trusted so the client's real IP is used behind the hosting platform's proxy.
+* **Input size (`CryptographyOperationRequest`)**: `input` is limited to `API_MAX_INPUT_LENGTH` characters (65536 by default; counted in characters, not bytes). Above that, the request fails validation with 422. Since the API is public, the limit keeps a single request from making the ciphers process megabytes of text. String keys (Vigenère and AES-256-GCM) are limited to 256 characters by the algorithms themselves, which declare it as `maxLength` in their options schema.
 * **Input integrity (`bootstrap/app.php`)**: `input` and `options.*` are excluded from Laravel's automatic sanitization (`TrimStrings` and `ConvertEmptyStringsToNull`). In cryptography, whitespace and empty strings are meaningful data (e.g. the NIST hash of the empty string, or a key with spaces).
 
 ---
@@ -63,7 +64,7 @@ Errors always come as `{ "message": "..." }` (plus `errors` for request validati
 |---|---|
 | `404` | unknown algorithm (`AlgorithmNotFoundException`) or route |
 | `405` | wrong HTTP method |
-| `422` | request validation failure; invalid options or key (`InvalidAlgorithmOptionsException` subclasses); operation the algorithm does not support (`UnsupportedOperationException`); result that is not valid UTF-8 text and cannot be carried in JSON (`NonTextResultException`) |
+| `422` | request validation failure (including `input` longer than `API_MAX_INPUT_LENGTH`); invalid options or key (`InvalidAlgorithmOptionsException` subclasses); operation the algorithm does not support (`UnsupportedOperationException`); result that is not valid UTF-8 text and cannot be carried in JSON (`NonTextResultException`) |
 | `429` | rate limit exceeded |
 
 ---
@@ -109,12 +110,13 @@ Each algorithm declares in `describe()` the **JSON Schema** of the options it ac
 
 ### Classical ciphers
 * **Caesar (`caesar`)**: substitution cipher with a modular shift (`C = (P + shift) mod 26`). Only ASCII letters (`A-Z`, `a-z`) are rotated; accented characters, digits, symbols and multibyte UTF-8 characters are preserved unchanged.
-* **Vigenère (`vigenere`)**: polyalphabetic cipher based on a modular sum with a repeating key (`C = (P + K) mod 26`). Non-alphabetic and accented characters are preserved and **do not advance the key position**, keeping the shift in sync letter by letter.
+* **Vigenère (`vigenere`)**: polyalphabetic cipher based on a modular sum with a repeating key (`C = (P + K) mod 26`). Non-alphabetic and accented characters are preserved and **do not advance the key position**, keeping the shift in sync letter by letter. The key has 1 to 256 letters.
 * **Hill (`hill`)**: polygraphic cipher based on matrix algebra (`C = K × P mod 26`).
   * *Limitation*: it works strictly on fixed blocks of uppercase ASCII letters. Accented characters, spaces and punctuation are dropped. If the text length is not a multiple of the matrix size, the last block is padded with `X`. The key matrix's determinant must be coprime with 26 (`gcd(det, 26) = 1`).
 
 ### Modern encryption
 * **AES-256-GCM (`aes-256-gcm`)**: modern authenticated encryption delegated to PHP's native OpenSSL extension (`openssl_encrypt`/`openssl_decrypt`).
+  * The key is any string of 1 to 256 characters.
   * Generates a random 12-byte cryptographic nonce on every call.
   * Produces a 16-byte GCM authentication tag for integrity checking.
   * The output packs `base64(nonce . tag . ciphertext)`.
@@ -140,7 +142,7 @@ To add an algorithm without changing existing code (Open/Closed):
    $registry->register($app->make(NewAlgorithm::class));
    ```
 4. **Add unit tests**: create the suite in `tests/Unit/Cryptography/{AlgorithmName}/`, covering reversibility, invalid input, empty strings and metadata.
-5. **Contract tests**: `tests/Contract/AlgorithmContractTest.php` automatically checks every registered algorithm (metadata consistent with the implemented contract, reversibility, hash determinism, option errors). Encryption algorithms only need an entry in `ENCRYPTION_FIXTURES` with valid options (`options`) and options that must be rejected (`invalid`); the suite checks that the JSON Schema agrees with the algorithm in both cases.
+5. **Contract tests**: `tests/Contract/AlgorithmContractTest.php` automatically checks every registered algorithm (metadata consistent with the implemented contract, reversibility, hash determinism, option errors). Encryption algorithms only need an entry in `encryptionFixtures()` (in that test) with valid options (`options`) and options that must be rejected (`invalid`); the suite checks that the JSON Schema agrees with the algorithm in both cases.
 
 ---
 

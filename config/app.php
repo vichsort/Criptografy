@@ -16,6 +16,8 @@ return [
     ),
     // Requests per minute, per IP, on every route in the "api" group.
     'api_rate_limit' => (int) env('API_RATE_LIMIT', 60),
+    // Maximum length of "input", in characters (not bytes), on every operation.
+    'api_max_input_length' => (int) env('API_MAX_INPUT_LENGTH', 65536),
     'maintenance' => [
         'driver' => env('APP_MAINTENANCE_DRIVER', 'file'),
         'store' => env('APP_MAINTENANCE_STORE', 'file'),

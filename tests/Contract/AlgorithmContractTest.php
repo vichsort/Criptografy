@@ -15,7 +15,7 @@ use Tests\TestCase;
  * Contract tests: for EVERY algorithm registered in the real Registry, they
  * check the behavior each interface promises. A new algorithm is covered
  * automatically once it is registered in CryptographyServiceProvider;
- * encryption algorithms only need an entry in ENCRYPTION_FIXTURES.
+ * encryption algorithms only need an entry in encryptionFixtures().
  */
 final class AlgorithmContractTest extends TestCase
 {
@@ -37,37 +37,40 @@ final class AlgorithmContractTest extends TestCase
      *   count that is a multiple of the block size (12 letters fit blocks
      *   of 2 to 6).
      *
-     * @var array<string, array{options: array<string, mixed>, invalid: list<array<string, mixed>>, samples?: list<string>}>
+     * @return array<string, array{options: array<string, mixed>, invalid: list<array<string, mixed>>, samples?: list<string>}>
      */
-    private const ENCRYPTION_FIXTURES = [
-        'caesar' => [
-            'options' => ['shift' => 7],
-            'invalid' => [[], ['shift' => 'abc'], ['shift' => '--3'], ['shift' => 3.5]],
-        ],
-        'vigenere' => [
-            'options' => ['key' => 'LEMON'],
-            'invalid' => [[], ['key' => ''], ['key' => 'abc1'], ['key' => 5]],
-        ],
-        'hill' => [
-            'options' => ['key' => [[3, 3], [2, 5]]],
-            'invalid' => [
-                [],
-                ['key' => 'abc'],
-                ['key' => [[1]]],
-                ['key' => [[1, 2]]],
-                ['key' => [1, 2]],
-                ['key' => [[1, 2], [3]]],
-                ['key' => [[1.5, 2], [3, 4]]],
-                ['key' => [[1, 0, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0, 0], [0, 0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 0, 1]]],
+    private static function encryptionFixtures(): array
+    {
+        return [
+            'caesar' => [
+                'options' => ['shift' => 7],
+                'invalid' => [[], ['shift' => 'abc'], ['shift' => '--3'], ['shift' => 3.5]],
             ],
-            'samples' => ['', 'ATTACKATDAWN'],
-        ],
-        'aes-256-gcm' => [
-            // The shortest key accepted, checking the schema's minLength.
-            'options' => ['key' => 'k'],
-            'invalid' => [[], ['key' => ''], ['key' => 123]],
-        ],
-    ];
+            'vigenere' => [
+                'options' => ['key' => 'LEMON'],
+                'invalid' => [[], ['key' => ''], ['key' => 'abc1'], ['key' => 5], ['key' => str_repeat('A', 257)]],
+            ],
+            'hill' => [
+                'options' => ['key' => [[3, 3], [2, 5]]],
+                'invalid' => [
+                    [],
+                    ['key' => 'abc'],
+                    ['key' => [[1]]],
+                    ['key' => [[1, 2]]],
+                    ['key' => [1, 2]],
+                    ['key' => [[1, 2], [3]]],
+                    ['key' => [[1.5, 2], [3, 4]]],
+                    ['key' => [[1, 0, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0, 0], [0, 0, 0, 1, 0, 0, 0], [0, 0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 0, 1]]],
+                ],
+                'samples' => ['', 'ATTACKATDAWN'],
+            ],
+            'aes-256-gcm' => [
+                // The shortest key accepted, checking the schema's minLength.
+                'options' => ['key' => 'k'],
+                'invalid' => [[], ['key' => ''], ['key' => 123], ['key' => str_repeat('k', 257)]],
+            ],
+        ];
+    }
 
     private const SECURITY_LEVELS = ['educational', 'modern', 'not-applicable'];
 
@@ -123,8 +126,8 @@ final class AlgorithmContractTest extends TestCase
         foreach ($this->implementing(EncryptionAlgorithm::class) as $id => $algorithm) {
             $this->assertArrayHasKey(
                 $id,
-                self::ENCRYPTION_FIXTURES,
-                "Add \"{$id}\" to ENCRYPTION_FIXTURES so its contract is verified.",
+                self::encryptionFixtures(),
+                "Add \"{$id}\" to encryptionFixtures() so its contract is verified.",
             );
         }
     }
@@ -132,7 +135,7 @@ final class AlgorithmContractTest extends TestCase
     public function test_decrypt_reverses_encrypt(): void
     {
         foreach ($this->implementing(EncryptionAlgorithm::class) as $id => $algorithm) {
-            $fixture = self::ENCRYPTION_FIXTURES[$id] ?? $this->fail("Missing fixture for \"{$id}\"");
+            $fixture = self::encryptionFixtures()[$id] ?? $this->fail("Missing fixture for \"{$id}\"");
 
             foreach ($fixture['samples'] ?? self::TEXT_SAMPLES as $plaintext) {
                 $ciphertext = $algorithm->encrypt($plaintext, $fixture['options']);
@@ -203,7 +206,7 @@ final class AlgorithmContractTest extends TestCase
     public function test_valid_fixture_options_satisfy_the_schema(): void
     {
         foreach ($this->implementing(EncryptionAlgorithm::class) as $id => $algorithm) {
-            $options = self::ENCRYPTION_FIXTURES[$id]['options'] ?? $this->fail("Missing fixture for \"{$id}\"");
+            $options = self::encryptionFixtures()[$id]['options'] ?? $this->fail("Missing fixture for \"{$id}\"");
 
             $this->assertTrue(
                 $this->schemaAccepts($algorithm, $options),
@@ -217,7 +220,7 @@ final class AlgorithmContractTest extends TestCase
         // Ensures that validating with the schema on the frontend gives the
         // same verdict as the backend, for everything JSON Schema can express.
         foreach ($this->implementing(EncryptionAlgorithm::class) as $id => $algorithm) {
-            $invalid = self::ENCRYPTION_FIXTURES[$id]['invalid'] ?? $this->fail("Missing fixture for \"{$id}\"");
+            $invalid = self::encryptionFixtures()[$id]['invalid'] ?? $this->fail("Missing fixture for \"{$id}\"");
 
             foreach ($invalid as $options) {
                 $encoded = json_encode($options);
