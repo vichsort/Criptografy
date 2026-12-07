@@ -196,6 +196,7 @@ PHPStan runs at level max over the whole codebase, tests included, with no basel
   * `tests`: the PHPUnit suites with a coverage report (pcov), uploaded as an artifact, and the 100% line coverage minimum;
   * `mutation`: Infection, with the 95% minimum MSI;
   * `docker`: builds the production image, starts it with an injected `PORT` and smoke-tests the running API.
+* **Dependabot** (`.github/dependabot.yml`) checks Composer packages and GitHub Actions every Monday and opens pull requests against `develop`. Minor and patch updates come grouped in one PR per ecosystem; major updates come in separate PRs. They go through the same CI as any other change.
 
 ---
 

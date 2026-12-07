@@ -1,0 +1,45 @@
+# Dependency update pull requests (version updates).
+#
+# PRs target develop, the working branch; master only changes through
+# a PR from develop. Minor and patch updates are grouped into one PR per
+# ecosystem to keep the noise down; major updates get their own PRs.
+# Commit messages follow the repository's conventional commit format,
+# e.g. "chore(deps): bump laravel/framework from 13.45.0 to 13.46.0".
+
+version: 2
+
+updates:
+  - package-ecosystem: composer
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      prefix-development: chore
+      include: scope
+    groups:
+      composer-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      github-actions:
+        patterns:
+          - "*"
