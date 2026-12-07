@@ -21,7 +21,8 @@ use Tests\TestCase;
  * - every request example is sent to the API, and the response must have the
  *   status the example declares (x-status, 200 by default) and match the
  *   documented schema. When a response example has the same name as the
- *   request example, the response body must be exactly that example.
+ *   request example ("default" for operations without a body), the response
+ *   body must be exactly that example.
  */
 final class OpenApiSpecTest extends TestCase
 {
@@ -51,7 +52,7 @@ final class OpenApiSpecTest extends TestCase
         $this->assertIsString($version);
         $this->assertStringStartsWith('3.1.', $version);
         $this->assertSame(
-            $this->getJson('/')->json('version'),
+            config()->string('app.version'),
             $this->field($this->object($this->field($this->spec(), 'info'), 'info'), 'version'),
         );
     }
@@ -163,9 +164,10 @@ final class OpenApiSpecTest extends TestCase
         foreach ($this->operations() as [$method, $path, $operation]) {
             $request = $this->requestContent($operation, "{$method} {$path}");
 
-            // Operations without a body are called once, as they are.
+            // Operations without a body are called once, as they are; their
+            // response example named "default", if any, must match the body.
             $examples = $request === null
-                ? ['(no body)' => (object) ['value' => []]]
+                ? ['default' => (object) ['value' => []]]
                 : $this->examples($request, "{$method} {$path} request");
 
             foreach ($examples as $name => $example) {

@@ -203,6 +203,10 @@ PHPStan runs at level max over the whole codebase, tests included, with no basel
   * `docker`: builds the production image, starts it with an injected `PORT` and smoke-tests the running API.
 * **Dependabot** (`.github/dependabot.yml`) checks Composer packages and GitHub Actions every Monday and opens pull requests against `develop`. Minor and patch updates come grouped in one PR per ecosystem; major updates come in separate PRs. They go through the same CI as any other change.
 
+### Releasing a new version
+
+The API version (`GET /` reports it) lives in `config/app.php` (`'version'`), in semantic versioning (`MAJOR.MINOR.PATCH`). It belongs to the code, not to the deployment, so no environment variable overrides it. To release, bump it there and in `openapi.yaml` (`info.version` and the `default` example of `GET /`). `OpenApiSpecTest` fails while the three differ.
+
 ---
 
 ## Deploy (Docker / Render)

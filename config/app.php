@@ -2,6 +2,11 @@
 
 return [
     'name' => env('APP_NAME', 'Criptografy'),
+    // The API version, reported by GET /. It belongs to the code, not to the
+    // deployment, so it is not read from the environment. On a release, bump
+    // it here and in openapi.yaml (info.version and the GET / example);
+    // OpenApiSpecTest fails while they differ.
+    'version' => '1.0.0',
     'env' => env('APP_ENV', 'production'),
     'debug' => (bool) env('APP_DEBUG', false),
     'url' => env('APP_URL', 'http://localhost'),

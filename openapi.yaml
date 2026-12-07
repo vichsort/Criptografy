@@ -385,7 +385,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Status'
               examples:
-                healthy:
+                default:
                   value: { name: Criptografy API, status: healthy, version: 1.0.0 }
         '429':
           $ref: '#/components/responses/TooManyRequests'

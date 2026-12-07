@@ -15,8 +15,20 @@ final class ApiStatusTest extends TestCase
         $response->assertJson([
             'name' => 'Criptografy API',
             'status' => 'healthy',
-            'version' => '1.0.0',
+            'version' => config()->string('app.version'),
         ]);
+    }
+
+    public function test_root_reports_the_version_from_config(): void
+    {
+        config(['app.version' => '9.8.7']);
+
+        $this->getJson('/')->assertOk()->assertJsonPath('version', '9.8.7');
+    }
+
+    public function test_version_is_semantic(): void
+    {
+        $this->assertMatchesRegularExpression('/^\d+\.\d+\.\d+$/', config()->string('app.version'));
     }
 
     public function test_root_works_without_application_key(): void
